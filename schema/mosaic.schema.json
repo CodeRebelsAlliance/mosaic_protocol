@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/CodeRebelsAlliance/mosaic_protocol/schema/mosaic.schema.json",
   "title": "MOSAIC protocol 1.0",
-  "description": "Text messages (root), analysis documents (#/$defs/analysis) and the answer of /mosaic/v1/info (#/$defs/info). SPEC.md and ANALYSIS.md define the meaning. Receivers validate leniently: unknown fields and enum values are ignored.",
+  "description": "Text messages (root), content documents (#/$defs/contentDocument) and the answer of /mosaic/v1/info (#/$defs/info). SPEC.md and ANALYSIS.md define the meaning. Receivers validate leniently: unknown fields and enum values are ignored.",
   "$ref": "#/$defs/message",
   "$defs": {
     "uuid": {
@@ -418,46 +418,6 @@
         "locked"
       ]
     },
-    "clockEvent": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string"
-        },
-        "t": {
-          "$ref": "#/$defs/time"
-        },
-        "end": {
-          "$ref": "#/$defs/time"
-        },
-        "strength": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "confidence": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "color": {
-          "$ref": "#/$defs/color"
-        },
-        "azimuth": {
-          "type": "number"
-        },
-        "elevation": {
-          "type": "number"
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "t"
-      ]
-    },
     "timeline": {
       "type": "object",
       "properties": {
@@ -511,12 +471,6 @@
         },
         "beatClock": {
           "$ref": "#/$defs/beatClock"
-        },
-        "events": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/clockEvent"
-          }
         }
       },
       "required": [
@@ -571,24 +525,6 @@
               },
               "content": {
                 "$ref": "#/$defs/content"
-              },
-              "analysis": {
-                "type": "object",
-                "properties": {
-                  "revision": {
-                    "type": "integer"
-                  },
-                  "parts": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "revision",
-                  "parts"
-                ]
               },
               "private": {
                 "type": "boolean"
@@ -1393,6 +1329,7 @@
             "enum": [
               "audio",
               "timeline",
+              "analysis",
               "live",
               "ambilight",
               "roomLight"
@@ -2480,6 +2417,15 @@
               },
               "bpm": {
                 "type": "number"
+              },
+              "firstBeatSec": {
+                "type": "number"
+              },
+              "firstBeatInBar": {
+                "type": "integer"
+              },
+              "beatsPerBar": {
+                "type": "integer"
               }
             },
             "required": [
@@ -2558,8 +2504,7 @@
               }
             },
             "required": [
-              "sec",
-              "key"
+              "sec"
             ]
           }
         }
@@ -2626,7 +2571,6 @@
             },
             "required": [
               "startSec",
-              "endSec",
               "type"
             ]
           }
@@ -2696,7 +2640,6 @@
               },
               "required": [
                 "startSec",
-                "endSec",
                 "id"
               ]
             }
@@ -3041,6 +2984,81 @@
         "halfTime": {
           "type": "boolean"
         },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sec": {
+                "type": "number"
+              },
+              "genres": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "moods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "arousal": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "valence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "danceability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "aggressiveness": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "halfTime": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sec"
+            ]
+          }
+        },
         "curves": {
           "type": "object",
           "additionalProperties": {
@@ -3293,7 +3311,6 @@
             },
             "required": [
               "startSec",
-              "endSec",
               "theme"
             ]
           }
@@ -3442,7 +3459,177 @@
         "items"
       ]
     },
+    "producers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "parts": {
+      "type": "object",
+      "properties": {
+        "grid": {
+          "$ref": "#/$defs/part.grid"
+        },
+        "key": {
+          "$ref": "#/$defs/part.key"
+        },
+        "sections": {
+          "$ref": "#/$defs/part.sections"
+        },
+        "patterns": {
+          "$ref": "#/$defs/part.patterns"
+        },
+        "events": {
+          "$ref": "#/$defs/part.events"
+        },
+        "energy": {
+          "$ref": "#/$defs/part.energy"
+        },
+        "stems": {
+          "$ref": "#/$defs/part.stems"
+        },
+        "onsets": {
+          "$ref": "#/$defs/part.onsets"
+        },
+        "loudness": {
+          "$ref": "#/$defs/part.loudness"
+        },
+        "character": {
+          "$ref": "#/$defs/part.character"
+        },
+        "lyrics": {
+          "$ref": "#/$defs/part.lyrics"
+        },
+        "spatial": {
+          "$ref": "#/$defs/part.spatial"
+        },
+        "themes": {
+          "$ref": "#/$defs/part.themes"
+        },
+        "ambilight": {
+          "$ref": "#/$defs/part.ambilight"
+        },
+        "cues": {
+          "$ref": "#/$defs/part.cues"
+        }
+      }
+    },
+    "endpointParts": {
+      "type": "object",
+      "properties": {
+        "grid": {
+          "$ref": "#/$defs/part.grid"
+        },
+        "key": {
+          "$ref": "#/$defs/part.key"
+        },
+        "sections": {
+          "$ref": "#/$defs/part.sections"
+        },
+        "patterns": {
+          "$ref": "#/$defs/part.patterns"
+        },
+        "events": {
+          "$ref": "#/$defs/part.events"
+        },
+        "energy": {
+          "$ref": "#/$defs/part.energy"
+        },
+        "stems": {
+          "$ref": "#/$defs/part.stems"
+        },
+        "onsets": {
+          "$ref": "#/$defs/part.onsets"
+        },
+        "character": {
+          "$ref": "#/$defs/part.character"
+        },
+        "lyrics": {
+          "$ref": "#/$defs/part.lyrics"
+        },
+        "spatial": {
+          "$ref": "#/$defs/part.spatial"
+        },
+        "themes": {
+          "$ref": "#/$defs/part.themes"
+        },
+        "ambilight": {
+          "$ref": "#/$defs/part.ambilight"
+        },
+        "cues": {
+          "$ref": "#/$defs/part.cues"
+        }
+      }
+    },
     "analysis": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "fromSec": {
+          "type": "number",
+          "maximum": 0
+        },
+        "toSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "producers": {
+          "$ref": "#/$defs/producers"
+        },
+        "parts": {
+          "$ref": "#/$defs/endpointParts"
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "parts": {
+                "$ref": "#/$defs/endpointParts"
+              }
+            },
+            "required": [
+              "index",
+              "parts"
+            ]
+          }
+        }
+      },
+      "required": [
+        "t",
+        "fromSec",
+        "toSec",
+        "parts"
+      ],
+      "description": "Topic analysis: the one analysis of an endpoint. All times are seconds relative to t, negative = past"
+    },
+    "contentDocument": {
       "type": "object",
       "properties": {
         "format": {
@@ -3461,80 +3648,10 @@
           "type": "integer"
         },
         "producers": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "app": {
-                "type": "string"
-              },
-              "version": {
-                "type": "string"
-              },
-              "model": {
-                "type": "string"
-              },
-              "createdAt": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id"
-            ]
-          }
+          "$ref": "#/$defs/producers"
         },
         "parts": {
-          "type": "object",
-          "properties": {
-            "grid": {
-              "$ref": "#/$defs/part.grid"
-            },
-            "key": {
-              "$ref": "#/$defs/part.key"
-            },
-            "sections": {
-              "$ref": "#/$defs/part.sections"
-            },
-            "patterns": {
-              "$ref": "#/$defs/part.patterns"
-            },
-            "events": {
-              "$ref": "#/$defs/part.events"
-            },
-            "energy": {
-              "$ref": "#/$defs/part.energy"
-            },
-            "stems": {
-              "$ref": "#/$defs/part.stems"
-            },
-            "onsets": {
-              "$ref": "#/$defs/part.onsets"
-            },
-            "loudness": {
-              "$ref": "#/$defs/part.loudness"
-            },
-            "character": {
-              "$ref": "#/$defs/part.character"
-            },
-            "lyrics": {
-              "$ref": "#/$defs/part.lyrics"
-            },
-            "spatial": {
-              "$ref": "#/$defs/part.spatial"
-            },
-            "themes": {
-              "$ref": "#/$defs/part.themes"
-            },
-            "ambilight": {
-              "$ref": "#/$defs/part.ambilight"
-            },
-            "cues": {
-              "$ref": "#/$defs/part.cues"
-            }
-          }
+          "$ref": "#/$defs/parts"
         }
       },
       "required": [
@@ -3542,7 +3659,8 @@
         "formatVersion",
         "content",
         "parts"
-      ]
+      ],
+      "description": "Analysis of one song or film for files and databases. All times are seconds from its start"
     }
   }
 }

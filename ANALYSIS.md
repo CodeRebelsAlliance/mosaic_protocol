@@ -1,11 +1,16 @@
 # MOSAIC Analysis Format
 
-Format version `1`. Part of the [MOSAIC protocol](SPEC.md), but usable without it: as a file, as a
-database record or as the answer to a request.
+Format version `1`. Part of the [MOSAIC protocol](SPEC.md), but the form for files and databases can be used without it.
 
-An analysis describes what is **in** a song or film: beats, sections, energy, instruments, directions,
-themes, picture colours. It says nothing about when or how the content is played; this is the job of the
-[timeline](SPEC.md#9-prediction).
+An analysis describes how something sounds or looks: beats, sections, energy, instruments, directions,
+themes, picture colours. The same parts (section 4) are used in two forms:
+
+| Form | Describes | Times | Used for |
+| --- | --- | --- | --- |
+| **Endpoint analysis** (1.1) | What is heard at one endpoint, from the past to the end of the prediction | Relative to now, negative = past | The topic `analysis` ([SPEC.md 9.7](SPEC.md#97-analysis)) |
+| **Content document** (1.2) | One song or film, independent of any playback | Seconds from its start | Files, databases, and as the material from which an app makes its endpoint analysis |
+
+Only the endpoint analysis is sent over MOSAIC. There is exactly one per endpoint.
 
 Goals:
 
@@ -18,7 +23,27 @@ This document defines data only. A database service (interface, accounts, hostin
 
 ---
 
-## 1. Document
+## 1. The two forms
+
+### 1.1 Endpoint analysis
+
+```json
+{
+  "t": 81230000000,
+  "fromSec": -60.0,
+  "toSec": 185.0,
+  "producers": [ { "id": "sr", "app": "songrequest", "version": "7.3.2", "model": "song-analyzer 4.2" } ],
+  "parts": {
+    "grid": { "by": "sr", "confidence": 0.93, "bpm": 113.3, "firstBeatSec": -59.915, "beatsPerBar": 4, "firstBeatInBar": 3 }
+  }
+}
+```
+
+The fields, the window, `channels` and the rules for sending are defined in [SPEC.md 9.7](SPEC.md#97-analysis).
+All times are seconds relative to `t`. It contains no `content` and no play ids, because one analysis can span
+several songs, a mix of them, or a sound that nobody knows. Which songs these are is in the [timeline](SPEC.md#92-timeline).
+
+### 1.2 Content document
 
 ```json
 {
@@ -56,6 +81,61 @@ recording is played, times are converted: `t_playing = t_analysis - startSec(ana
 If one of the two values is unknown, the times are used unchanged.
 
 **Files** are UTF-8 JSON with the extension `.mosaic.json`, optionally gzip-compressed (`.mosaic.json.gz`).
+
+### 1.3 Making the analysis of an endpoint
+
+The app that sends the endpoint does this, because only it knows the mix. Its material is content documents
+(a player, DJ software), the analyses of the endpoints that feed it (a router), or the signal itself.
+
+**Step 1: convert the times.**
+
+- From a content document, with each segment of the play in the timeline (`t`, `positionSec`, `rate`):
+
+  ```
+  sec = (segment.t - t) / 1000000 + (contentSec - positionSec) / rate
+  ```
+
+  Only what lies between the start and the end of the segment is used. A loop repeats its range as often as it is played; if its end is not known, up to the horizon, and the window ends there.
+- If the position of the play is only known with an `accuracyMs` above 150 (SPEC.md 9.2), `grid` and `onsets` are left out: a wrong beat is worse than none.
+- From the analysis of a feeding endpoint: `sec_new = sec_old + (t_old + delay - t_new) / 1000000`, with `t_old`
+  in the own clock and the own delay in microseconds.
+
+**Step 2: apply what the mix changes.**
+
+| Change | Effect |
+| --- | --- |
+| Speed (`rate`) | `bpm` × `rate`; durations and `hopSec` ÷ `rate`. With a negative `rate`, `grid`, `sections` and `events` are left out |
+| `keyShift`, or speed without `keyLock` | `key` is shifted. If the result is no semitone, `key` is left out |
+| Loudness (`gain`, `levelGain`, `outputGain`) | `energy` and `spatial.channels` + 20 · log10(gain) dB; `stems` stay relative to the play |
+| `bands`, filters | `energy.bands` in the same way, `level` as the power sum of the bands |
+| `stems` | `stems.activity` × gain. Stems below 0.1 also lose their `onsets`, `vocal_in`, `vocal_out` and, for vocals, `lyrics` |
+
+An analysis that comes from another endpoint already contains the mix of that endpoint, including its
+`outputGain`. Only the own changes are added.
+
+**Step 3: combine.** If only one of the plays has beats and sections, for example a song with a microphone
+or a sound effect on top, its analysis is taken as it is. If several have them, there is one **leading play** at every moment:
+
+- It is the play with the highest `gain * (0.5 + 0.5 * gain below 250 Hz)`. While the values differ by less than 0.15, the present one stays.
+- The change is moved to the nearest start of a bar of the new play, if one is less than half a bar away. An app that knows better, for example from a planned transition, uses its own moment.
+- If the mix is unknown, the play that has been running longest leads, with a `confidence` of at most 0.5.
+
+| Part | Combined value |
+| --- | --- |
+| `grid`, `key`, `sections`, `character`, `themes`, `lyrics`, `patterns`, `cues`, `spatial.sources`, `spatial.direction` | From the leading play of that moment. At a change of the lead the old section ends and the new one begins. Two songs are never averaged |
+| `events` | `drop`, `riser`, `downlifter`, `fill`, `key_change`, `tempo_change` from the leading play; all others from every play with a `gain` of at least 0.25. `cut` and `silence` only if nothing else is heard then. Equal types less than 50 ms apart are one event |
+| `energy`, `spatial.channels` | Power sum: `10 * log10(sum of 10^(dB / 10))` |
+| `stems.activity` | Highest value of `activity * gain` |
+| `onsets` | All of the plays with a `gain` of at least 0.25 |
+| `ambilight` | From the picture that is shown |
+
+Series with a different `hopSec` are first converted to a common one. Parts that only some of the plays have get a `coverage`.
+A producer that analyses the finished mix itself does not need this step; its result is better than the table.
+
+**Step 4: single channels**, only if they differ and it is useful: steps 1 to 3 with the plays and gains of this channel ([SPEC.md 9.4](SPEC.md#94-channels)).
+
+**The past** is kept from what was sent and heard: when a prediction has come true, it moves to negative times. Measured
+values replace predicted ones, for example `energy`. Predictions that did not come true are removed.
 
 ---
 
@@ -140,7 +220,7 @@ def mfp1(samples, rate):                      # samples: float array [frames, ch
 
 - Content shorter than 15 s or completely silent gets no `mfp1`.
 - A database finds candidates by duration (± 500 ms) and then compares the bits.
-- The `start` value is also the `startSec` of the file.
+- The `start` value is also the `startSec` of the content document.
 
 **Test vector:** 20 s at 44100 Hz, both channels equal, sample `i` from 0 (`//` is integer division):
 
@@ -163,13 +243,14 @@ large collection of real music is still open; the thresholds are to be confirmed
 
 ### 4.0 Common fields
 
-Every part is an object and can contain:
+In a content document, all times are positions in the file. In an endpoint analysis, the same fields are
+relative to `t` and can be negative (1.1). The examples below use positions in a file. Every part is an object and can contain:
 
 | Field | Meaning |
 | --- | --- |
 | `by` | `id` of the producer |
 | `confidence` | 0..1, own estimate. Also possible on single entries |
-| `coverage` | Analysed ranges `[[startSec, endSec], …]`. Missing = the whole content. **Outside of it nothing is known**; readers MUST NOT take it for silence or the end |
+| `coverage` | Analysed ranges `[[startSec, endSec], …]`. Missing = the whole content, or the whole window of an endpoint analysis. **Outside of it nothing is known**; readers MUST NOT take it for silence or the end |
 | `estimated` | `true` if derived roughly, for example word times that were calculated from line times |
 | `edited` | `true` if a person has checked or corrected it |
 
@@ -181,7 +262,12 @@ Every part is an object and can contain:
 
 Value `i` belongs to the range from `startSec + i * hopSec` to `startSec + (i+1) * hopSec`. `null` in `values` means unknown.
 
-**Combining several analyses** of the same content: part by part, never mixed inside one part. Order:
+**Values without a time**, for example `key.key` or `character.genres`, are valid from the beginning. Where they
+change, `changes` lists the new values with their `sec`. This happens within a song, and in an endpoint analysis at every new song.
+
+**An unknown end** (`endSec`) is left out in an endpoint analysis. In a content document it is always given.
+
+**Combining several content documents** of the same content: part by part, never mixed inside one part. Order:
 `edited` first, then the higher `confidence`, then the newer one. Parts whose `coverage` includes the needed time come before others.
 
 ### 4.1 `grid`: beats
@@ -201,14 +287,17 @@ Value `i` belongs to the range from `startSec + i * hopSec` to `startSec + (i+1)
 - `beats` lists every beat and is exact for any tempo and irregular bars. If present, it takes precedence over the constant description.
 - `inBar` starts at 1 = first beat of the bar. If the bar is unknown, `inBar`, `beatsPerBar` and `firstBeatInBar` are left out. They are not assumed to be 4/4.
 - `tempoChanges` is sorted by `sec`. From `sec` on only the length of the beats changes. The beat phase and
-  the bar count continue without a jump: `beat(x) = beat(sec) + (x - sec) * bpm / 60`. `sec` does not have to be a beat. If the phase jumps, `beats` is used instead.
+  the bar count continue without a jump: `beat(x) = beat(sec) + (x - sec) * bpm / 60`. `sec` does not have to be a beat.
+- If the beat phase jumps, for example at the change from one song to the next, the entry also has `firstBeatSec` (time of a beat, at or
+  after `sec`) and, if known, `firstBeatInBar` and `beatsPerBar`: `{ "sec": 10.048, "bpm": 124.0, "firstBeatSec": 10.048, "firstBeatInBar": 1 }`.
+  From `sec` on, only these values count. For frequent jumps `beats` is used instead.
 - Times have at least millisecond resolution.
 
 ### 4.2 `key`
 
 `{ "key": "Am", "camelot": "8A", "changes": [ { "sec": 250.0, "key": "Bm", "camelot": "10A" } ] }`
 
-`key` is the tonic (`C C# D D# E F F# G G# A A# B`) with `m` for minor.
+`key` is the tonic (`C C# D D# E F F# G G# A A# B`) with `m` for minor. If the key becomes unknown, the entry in `changes` has only `sec`.
 
 ### 4.3 `sections` and `patterns`
 
@@ -233,7 +322,8 @@ name of the producer. A reader that does not know a type treats it like `unknown
 `patterns` marks parts that sound the same:
 `{ "layers": { "overall": [ { "startSec": 61.05, "endSec": 76.41, "id": "A", "variant": 0, "similarity": 1.0 } ] } }`.
 Layers: `overall`, `drums`, `bass`, `vocals`, `other`. Same `id` = same music within the layer.
-`variant` 0 is like the first time, other numbers are clear changes.
+`variant` 0 is like the first time, other numbers are clear changes. In an endpoint analysis an `id` keeps its
+meaning on this endpoint, also in later messages, and different songs have different ids.
 
 ### 4.4 `events`
 
@@ -256,7 +346,7 @@ Layers: `overall`, `drums`, `bass`, `vocals`, `other`. Same `id` = same music wi
 | Music | `drop`, `riser`, `downlifter`, `fill`, `cut` (sudden silence, with `endSec`), `impact`, `vocal_in`, `vocal_out`, `key_change`, `tempo_change`, `silence` (longer than 2 s, with `endSec`) |
 | Film and effects | `lightning`, `thunder`, `explosion`, `gunshot`, `fire`, `flash`, `siren`, `water`, `wind`, `alarm`, `impact`, `scene_cut`, `flicker_start`, `flicker_end` (warning for photosensitive people) |
 
-In a timeline ([SPEC.md 9.5](SPEC.md#95-beat-clock-and-events-of-an-endpoint)) the same events have `t` and `end` instead of `sec` and `endSec`.
+When a receiver triggers events and when an event is cancelled: [SPEC.md 9.7](SPEC.md#97-analysis).
 
 ### 4.5 `energy`
 
@@ -268,6 +358,7 @@ In a timeline ([SPEC.md 9.5](SPEC.md#95-beat-clock-and-events-of-an-endpoint)) t
 - `bands`: RMS in dBFS of `sub` (below 60 Hz), `low` (60–250 Hz, or below 250 Hz if there is no `sub`),
   `mid` (250–4000 Hz), `high` (above 4000 Hz). Producers with other limits add `bandLimitsHz`, for example `[100, 1500]` for `low`, `mid`, `high`.
 - Values are not normalised. A reader that needs 0..1 scales them itself.
+- In an endpoint analysis these are the levels that are heard, with all gains. In a content document they are the levels in the file.
 
 ### 4.6 `stems` and `onsets`
 
@@ -279,6 +370,8 @@ In a timeline ([SPEC.md 9.5](SPEC.md#95-beat-clock-and-events-of-an-endpoint)) t
 ### 4.7 `loudness`
 
 `{ "integratedLufs": -8.1, "rangeLu": 5.2, "truePeakDb": -0.3, "samplePeakDb": -0.4, "integratedRmsDb": -9.0 }`
+
+Values for a whole song or film, therefore only in content documents. Endpoint analyses use `energy`.
 
 Only real measurements according to ITU-R BS.1770 are called `integratedLufs`, `rangeLu` and `truePeakDb`. Simpler values use `integratedRmsDb` and `samplePeakDb`.
 
@@ -298,6 +391,9 @@ Only real measurements according to ITU-R BS.1770 are called `integratedLufs`, `
 ```
 
 All numbers 0..1. `arousal`: calm to excited. `valence`: sad to happy.
+
+`changes` lists other values from a moment on: `[ { "sec": 10.048, "genres": [ { "name": "house", "confidence": 0.7 } ], "arousal": 0.6 } ]`.
+Each entry replaces **all** values without a time. `curves` run through independently of it.
 
 ### 4.9 `lyrics`
 
@@ -337,8 +433,8 @@ Recommended keywords: `storm`, `rain`, `underwater`, `fire`, `forest`, `space`, 
 ```
 
 `data` is base64 of `frames` times the colours of one picture edge, in the order of
-[SPEC.md 10.2](SPEC.md#102-ambilight). For long films a receiver requests it in ranges of at most
-60 s with `fromSec` and `toSec` ([SPEC.md 9.7](SPEC.md#97-getting-the-analysis)).
+[SPEC.md 10.2](SPEC.md#102-ambilight). In the topic `analysis` it is only sent for a window of at most
+60 s, which moves along with the film ([SPEC.md 9.7](SPEC.md#97-analysis)).
 
 ### 4.12 `cues`
 
@@ -351,19 +447,19 @@ Marks that a person has set: `{ "items": [ { "sec": 61.0, "name": "Drop", "type"
 
 | Class | Speed | Typical parts |
 | --- | --- | --- |
-| **Live** | Real time, horizon 0 | No document. `live` features and `beatClock` ([SPEC.md 9](SPEC.md#9-prediction)) |
+| **Live** | Real time, horizon 0 | No content document. An endpoint analysis made from the signal: the past, the present section with an open end, `grid`, `key`, `energy`. Also `live` features and `beatClock` ([SPEC.md 9](SPEC.md#9-prediction)) |
 | **Fast** | Faster than real time, on every device | `grid`, `energy`, `loudness`, `mfp1` |
 | **Standard** | About real time or faster | plus `key`, `sections`, `events`, `onsets` |
 | **Deep** | Offline, graphics card | plus `stems`, `character`, `patterns`, `lyrics`, `spatial`, `themes`, `ambilight` |
 
-A model that runs while the song is playing publishes what it has with `coverage` and raises
-`revision` when it adds something. Receivers that have subscribed to `analysis` get each new version.
+A model that runs while the song is playing publishes what it has with `coverage`. The endpoint analysis is
+sent again when something is added.
 
 ---
 
 ## 6. Database records
 
-A record is a normal analysis document. Rules, so that databases can exchange records:
+A record is a content document (1.2). Endpoint analyses are not stored in databases. Rules, so that databases can exchange records:
 
 - It has at least one id that is not `x-…`, and an `mfp1` for songs.
 - `content.links` connects it to the streaming platforms.
@@ -381,5 +477,5 @@ A record is a normal analysis document. Rules, so that databases can exchange re
 | Format | Relation |
 | --- | --- |
 | QLC++ Music Data API `track.analysis`, `lightshow.json` in `.smpkg` | Same idea and similar structure. Differences: lower-case enum values, `BUILD` and `BREAKDOWN` are sections and not events, energy in dB, series with `startSec`, `coverage` for partial analyses. The conversion is defined in the QLC++ specification |
-| Stem packages (`.smpkg`) | Remain the format for the audio of stems. An analysis can be stored in the package as `analysis.mosaic.json` |
+| Stem packages (`.smpkg`) | Remain the format for the audio of stems. A content document can be stored in the package as `analysis.mosaic.json` |
 | rekordbox ANLZ, SongRequest `SongAnalysis` | Converted by the app, see its specification |

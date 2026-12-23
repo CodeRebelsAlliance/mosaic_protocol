@@ -48,6 +48,7 @@ The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119.
 | **Play** | *One playback* of a content. Every start gets a new UUID, the **play id**. The same song played twice, or on two decks, has two play ids. |
 | **Timeline** | The prediction for one endpoint: which plays are heard when, at which position, and how they are mixed. |
 | **Horizon** | How far into the future the timeline is known. 0 for an unknown live source, seconds for a DJ, a whole song or more for a player. |
+| **Analysis** | The prediction of how one endpoint sounds or looks: beats, sections, events, energy. One endpoint is one stream, so it has exactly one analysis, whatever plays are in it. |
 | **Topic** | A piece of information that can be read or subscribed to. |
 | **Control** | Something another peer can change or trigger. |
 
@@ -279,7 +280,7 @@ the other clock (section 5).
 `disabled`, `user`, `duplicate`, `rights_changed`. When a connection ends, planned or not, each side
 closes its streams, forgets the subscriptions, releases held controls (7.6) and treats the other
 peer's endpoints as gone. A receiver that controls light or displays MAY keep using the last `plays`,
-`timeline` and `roomLight` for up to 5 s, so that a short interruption or a page change is not visible.
+`timeline`, `analysis` and `roomLight` for up to 5 s, so that a short interruption or a page change is not visible.
 
 ### 3.5 Reconnecting and duplicates
 
@@ -428,8 +429,10 @@ Defaults:
   watched films, a microphone). They are offered in scope `local` only, unless the user allows more.
 - A single play is marked with `"private": true` in `plays` (9.1). Peers that may not see private data
   still get this play and its timeline, but `content` is reduced to `kind` and `durationSec` in
-  `plays` and `queue`, `analysis` is left out (`rating`, `slot` and `via` stay), `nowPlaying` has no title and no artists, and requests for its `artwork` and
-  `analysis` are answered with `not_allowed`. A forwarding peer MUST keep the mark and apply the same rule.
+  `plays` and `queue` (`rating`, `slot` and `via` stay), `nowPlaying` has no title and no artists, and requests for its `artwork`
+  are answered with `not_allowed`. The `analysis` of an endpoint (9.7) is built for these peers without the data of private
+  plays, so it can be empty. A forwarding peer MUST keep the mark and apply the same rule. If it cannot
+  separate the private part of an analysis it received, it leaves that analysis out.
 - Never sent, whatever the rights are: passwords, tokens, API keys, session ids, and absolute file paths.
 
 After `welcome`, and whenever they change, each side tells the other its rights:
@@ -479,6 +482,18 @@ publishes new times for its own outputs, which contain its own delay (14).
 Positions inside a song or film are **seconds from its start** as floating-point numbers, independent
 of the playback speed. The field names end in `Sec`. Zero is the first decoded sample of the file that is playing.
 
+### 5.4 Relative time
+
+The analysis of an endpoint (9.7) describes a stream, not a song. Its times are **seconds relative to the `t`
+of the same message**, as floating-point numbers: 0 is what is heard at `t`, positive values are the
+future, negative values the past. They are real seconds, so the playback speed is already included.
+
+```
+clock time = t + sec * 1000000
+```
+
+In the topic `analysis` and in its parameters, the field names that end in `Sec` or are called `sec` always have this meaning.
+
 ---
 
 ## 6. Describe: what a peer offers
@@ -502,7 +517,7 @@ contains only what the other side may use.
       "sampleRate": 48000,
       "codecs": ["pcm_f32le", "pcm_s16le"],
       "audible": true,
-      "offers": ["audio", "timeline", "live"]
+      "offers": ["audio", "timeline", "analysis", "live"]
     }
   ],
   "topics": [
@@ -532,7 +547,7 @@ contains only what the other side may use.
 | `audible` | `true` if this peer itself plays or shows this signal to the people in the room, not only through another peer. Also `true` if the sound comes from a device that is no peer itself, for example a DJ console whose state this peer reports. `cue` endpoints are never audible in this sense |
 | `private` | See 4.5 |
 | `partOf` | Id of the endpoint this one is mixed into, for example `deck1` is part of `master` |
-| `offers` | `audio` (streams), `timeline`, `live`, `ambilight`, `roomLight`. The last four are topics with this endpoint as parameter. An endpoint without `audio` still describes a sound that only its owner can play |
+| `offers` | `audio` (streams), `timeline`, `analysis`, `live`, `ambilight`, `roomLight`. All except `audio` are topics with this endpoint as parameter. An endpoint without `audio` still describes a sound that only its owner can play |
 
 If an endpoint disappears or its `channels` change, its owner first closes the open streams of this
 endpoint with `stream.close` and then sends the new `describe`. The other side opens them again if it
@@ -624,7 +639,7 @@ After the `result` the current state follows at once, then every change:
 ### 7.3 Order
 
 Messages arrive in the order in which they were sent. A sender MUST send `plays` before a `timeline`
-that uses a new play id, and `describe` before data of a new endpoint.
+that uses a new play id, a changed `timeline` before the `analysis` that belongs to it, and `describe` before data of a new endpoint.
 
 ### 7.4 Basic information
 
@@ -820,13 +835,15 @@ turned the output off, it stays off.
 
 ## 9. Prediction
 
-The prediction has two parts that are kept separate:
+The prediction of an endpoint has two parts:
 
-- **What is in the content** (beats, energy, sections, …) is the [analysis](ANALYSIS.md). It uses
-  content time and stays valid whatever happens to the playback. It is sent once.
-- **When and how the content is heard** is the `timeline`. It is small and is sent again on every change.
+- **What is played, when and how** is the `timeline`: the plays, their positions and their mix. It is small and is sent again on every change.
+- **How the result sounds** (beats, energy, sections, …) is the [analysis](#97-analysis). An endpoint is one
+  audio stream, so there is **exactly one analysis per endpoint**, with times relative to now. It is not
+  bound to a play: it can exist although the play is unknown, and there is still only one when several plays are mixed.
 
-A receiver combines both: a drop at 61.05 s of a song that has position 60.05 s now and runs at rate 1 is heard in 1 s.
+A receiver that only wants to know what will be heard reads the analysis and needs neither the plays
+nor the mix: a drop at `sec` 1.0 is heard 1 s after `t`. The timeline tells which songs these are.
 
 ### 9.1 Plays
 
@@ -847,8 +864,7 @@ The topic `plays` describes everything that the timelines of this peer mention:
           "title": "Never Gonna Give You Up",
           "artists": ["Rick Astley"],
           "durationSec": 213.09
-        },
-        "analysis": { "revision": 2, "parts": ["grid", "sections", "energy", "events"] }
+        }
       }
     ]
   }
@@ -859,7 +875,6 @@ The topic `plays` describes everything that the timelines of this peer mention:
 | --- | --- |
 | `play` | Play id: a new UUID for every playback. It stays the same during pause, seek, loop and crossfade, and when another peer forwards the sound. Repeating a song from the start is a new playback. When a DJ starts a track again from the cue point, the DJ app decides |
 | `content` | Description, see [ANALYSIS.md, section 2](ANALYSIS.md#2-content). `kind` is `song`, `movie`, `episode`, `clip`, `ad`, `sound`, `speech`, `live` or `unknown`. The ids MAY be empty |
-| `analysis` | Available analysis: `revision` and the names of the parts. Missing if there is none yet |
 | `private` | `true` if the content is personal, for example a watched film. See 4.5 |
 | `rating` | Age rating in years, for films |
 | `slot` | Where it plays in the app, for example `deck1`. Stays the same for the same player |
@@ -912,7 +927,6 @@ Topic `timeline`, parameter `endpoint`. Example: a crossfade from one song to th
 | `channels` | Differences per channel (9.4) |
 | `outputGain` | Gain applied after the point where the audio stream is taken, for example ducking. An automation (9.3). Default 1. A receiver that plays or forwards the stream MUST apply this gain itself, because it is not contained in the samples, and includes it in the `mix.gain` of its own timeline. Switching off the own output (8.5) is not part of `outputGain` |
 | `beatClock` | Beat of the whole endpoint (9.5) |
-| `events` | Events on this endpoint in clock time (9.5) |
 
 **The end of the horizon means "unknown", not "end of the song".** Receivers MUST NOT read anything
 into missing information after it.
@@ -1042,32 +1056,29 @@ difference. Example: a router puts music on the front speakers and a microphone 
 | `gain` | Loudness relative to the whole endpoint. Number or automation |
 | `plays` | The subset of the plays in this channel. `mix` is applied **in addition** to the mix of the play in the endpoint. An empty list means the channel is silent |
 
-A channel that is not listed contains all plays without a difference.
+A channel that is not listed contains all plays without a difference. What a single channel sounds like
+can be described in addition, in `channels` of the analysis (9.7).
 
-### 9.5 Beat clock and events of an endpoint
+### 9.5 Beat clock of an endpoint
 
-A sender that knows the beat of the *mixed* signal can state it directly. This helps simple receivers
-and sources without an analysis.
+A sender that knows the beat of the endpoint can state it directly in the timeline. This helps simple
+receivers that do not read the analysis, and senders that do not offer one.
 
 ```json
 {
-  "beatClock": { "t": 81230000000, "beat": 172.37, "bpm": 126.48, "beatsPerBar": 4, "beatInBar": 1.37, "locked": true, "confidence": 0.95 },
-  "events": [ { "type": "drop", "t": 81231000000, "confidence": 0.9 }, { "type": "silence", "t": 81230500000, "end": 81231000000, "confidence": 0.8 } ]
+  "beatClock": { "t": 81230000000, "beat": 172.37, "bpm": 126.48, "beatsPerBar": 4, "beatInBar": 1.37, "locked": true, "confidence": 0.95 }
 }
 ```
 
 - `beat` counts from any start value, but without jumps while `locked` is `true`. `beatInBar` runs from
   1 up to (but not including) `beatsPerBar + 1`.
-- The types of `events` are those of [ANALYSIS.md, section 4.4](ANALYSIS.md#44-events). Events that are
-  already part of the analysis of a play are not repeated here.
-- An event in the past (`t` < now) is still useful for display, but receivers do not trigger effects for events that are more than 100 ms late.
-- The same event is repeated in every timeline until it has passed. A receiver triggers it once: an event
-  of the same type on the same endpoint whose `t` differs by less than 50 ms from one that was already
-  triggered is the same event. A future event that is missing in a newer timeline is cancelled.
+- It describes the beat at `t`, not later changes. If the analysis of the endpoint has a `grid`, both MUST
+  agree, and the grid takes precedence.
+- Events of the endpoint (drop, silence, …) are part of the analysis (9.7).
 
 ### 9.6 Live features
 
-Topic `live`, parameter `endpoint`: measured values of the actual signal, 20–60 per second. This is the only source for unknown audio with horizon 0.
+Topic `live`, parameter `endpoint`: measured values of the actual signal, 20–60 per second. Together with the past in the analysis (9.7) this is the source for unknown audio with horizon 0.
 
 ```json
 {
@@ -1093,35 +1104,132 @@ Topic `live`, parameter `endpoint`: measured values of the actual signal, 20–6
 - `onsets`: strength 0..1 of `kick`, `snare`, `hat`, `perc` that started since the last message.
 - `t` can be in the **future** if the sender analyses the audio before it is played. A router with 50 ms of buffer can announce a kick 50 ms ahead.
 
-### 9.7 Getting the analysis
+### 9.7 Analysis
 
-The analysis is read with the topic `analysis`:
+Topic `analysis`, parameter `endpoint`: how the endpoint will sound, as a window that moves along with
+time. Example: the crossfade of 9.2. The old song leads until 10.048 s, then the first bar of the new one.
 
 ```json
-{ "type": "get", "id": "r30", "topic": "analysis", "params": { "play": "0d9e7a52-3b57-4c0e-a1bb-1f6f6f3c2a10", "parts": ["grid", "sections", "events"] } }
+{
+  "type": "data",
+  "topic": "analysis",
+  "params": { "endpoint": "music" },
+  "revision": 42,
+  "data": {
+    "t": 81230000000,
+    "fromSec": -60.0,
+    "toSec": 185.0,
+    "producers": [ { "id": "sr", "app": "songrequest", "version": "7.3.2", "model": "song-analyzer 4.2" } ],
+    "parts": {
+      "grid": {
+        "by": "sr", "confidence": 0.9, "bpm": 113.3, "firstBeatSec": -59.915, "beatsPerBar": 4, "firstBeatInBar": 3,
+        "tempoChanges": [ { "sec": 10.048, "bpm": 124.0, "firstBeatSec": 10.048, "firstBeatInBar": 1 } ]
+      },
+      "sections": { "by": "sr", "items": [
+        { "startSec": -71.4, "endSec": -20.6, "type": "chorus", "energy": 0.9 },
+        { "startSec": -20.6, "endSec": 10.048, "type": "outro", "energy": 0.5 },
+        { "startSec": 10.048, "endSec": 39.08, "type": "intro", "energy": 0.4 },
+        { "startSec": 39.08, "endSec": 69.05, "type": "build", "energy": 0.6 },
+        { "startSec": 69.05, "endSec": 99.77, "type": "drop", "energy": 1.0 }
+      ] },
+      "events": { "by": "sr", "items": [ { "type": "riser", "sec": 61.0, "endSec": 69.0 }, { "type": "drop", "sec": 69.05, "confidence": 0.95 } ] }
+    }
+  }
+}
 ```
 
-The `data` of the result is an analysis document as in [ANALYSIS.md](ANALYSIS.md) with only the
-requested parts. Instead of `play`, `content` with a list of ids can be given. With `subscribe` the
-receiver also gets improved versions. Peers without the ability to analyse answer `not_available`.
+| Field | Meaning |
+| --- | --- |
+| `t` | Presentation time (5.2) at which the message was valid. Zero point of all other times in it (5.4) |
+| `fromSec`, `toSec` | The window: from the past (0 or negative) to the end of the prediction (0 or positive) |
+| `parts` | The parts of [ANALYSIS.md, section 4](ANALYSIS.md#4-parts), valid for the whole endpoint |
+| `producers` | Who made the parts, optional |
+| `channels` | Additional analysis of single channels, optional (see below) |
 
-- **Selection.** Without `parts` all parts except `ambilight` are sent. `fromSec` and `toSec` limit
-  every part to this range of content time; the parts then have the matching `coverage` and series the
-  matching `startSec`. If the answer would exceed the `maxMessageBytes` of the receiver, the answer is
-  the error `too_large`, and the receiver asks for fewer parts or a shorter range.
-- **Not ready yet.** The peer MAY start an analysis and answers with `"pending": true` and no `data`.
-  Subscribers get the first `data` when a part is ready. After a `get` nothing more is sent: the
-  receiver asks again when `analysis` of this play appears or changes in `plays`.
-- **Times.** If the request contains `play`, the provider MUST deliver all times converted to the file
-  that is playing (ANALYSIS.md, section 1); the receiver uses them unchanged. If it contains `content`,
-  the times belong to the analysed file and the receiver converts them. The start of the playing file is the start value in the `mfp1` id of the play.
+**One analysis per endpoint.** `parts` describes the sound of the whole endpoint, as it is heard: with the
+mix, `outputGain`, speed and key of the plays. It names no plays.
+
+- If several plays are mixed, **the sender combines them into one analysis**. DJ software has to merge
+  two songs, while a router that only adds a microphone to a song can take over the analysis of the song. How: [ANALYSIS.md, 1.3](ANALYSIS.md#13-making-the-analysis-of-an-endpoint).
+- If the play is unknown, the analysis comes from the signal itself, or there are only the parts that can be measured.
+- A part that is not known is missing. If nothing is known, `parts` is empty.
+
+**The future** begins at `t` and reaches as far as a prediction is available.
+
+- For known plays that is at most the end of the last segment that is `planned` or `likely`. `suggested` segments are not included.
+- What lies within `horizonMs` of the timeline is as certain as the timeline. Everything later counts as `likely` at most, even if its `confidence` is high.
+- A source without prediction has the `toSec` of its own buffer, or 0. If it recognises a steady beat, it
+  MAY continue the `grid` into the future, with a lower `confidence`.
+- **`toSec` means "unknown from here on", not "end of the song".** The same is true for gaps in the `coverage` of a part.
+- While `state` is not `playing`, `toSec` is 0, because nobody knows when it continues.
+
+**The past** has negative times. It is optional and gives context, for example how the last minutes
+sounded when a song ends. It has the same form as the prediction, and describes what was really heard
+on this endpoint, also across song changes and jumps. A sender that offers it SHOULD keep 3 minutes. Receivers MUST NOT
+trigger effects for it, except for events that are at most 100 ms late.
+
+**Edges of the window.** Entries that reach into the window are sent complete, with their real start and
+end, even if these lie outside. So a receiver without the past still knows since when the present section
+is running. An unknown end is left out. Series are cut to the window.
+
+**Channels.** Usually one analysis is enough. If single channels carry something else, for example a song
+on the stereo speakers and an announcement on the centre, `channels` can describe them in addition:
+
+```json
+{
+  "t": 81230000000,
+  "fromSec": 0,
+  "toSec": 12.0,
+  "parts": { "grid": { "bpm": 124.0, "firstBeatSec": 0.21 } },
+  "channels": [
+    { "index": 2, "parts": { "events": { "items": [ { "type": "vocal_in", "sec": 1.5 }, { "type": "vocal_out", "sec": 9.0 } ] } } }
+  ]
+}
+```
+
+- Each entry describes **the channel as a whole**, not single plays in it. `index` is the channel of the endpoint and appears at most once.
+- `t` and the window are the same as for the endpoint. `parts` of the endpoint stays complete without `channels`; receivers MAY ignore it.
+- What is missing in an entry is not known for this channel alone. A channel that is not listed has no own statement.
+
+**Parameters** besides `endpoint`, all optional:
+
+| Parameter | Meaning |
+| --- | --- |
+| `parts` | Names of the wanted parts. Without it, all parts except `ambilight` are sent |
+| `fromSec`, `toSec` | Largest window the receiver wants, relative to `t` of each message. `"fromSec": 0` = no past |
+
+```json
+{ "type": "subscribe", "id": "s4", "topic": "analysis", "params": { "endpoint": "music", "parts": ["grid", "sections", "events"], "fromSec": -30 } }
+```
+
+- `ambilight` is only sent if `toSec` is at most 60. The window moves on by itself, so nothing has to be requested again.
+- Large and small parts can be subscribed to separately, because different `params` are different subscriptions (7.2). Each one is only sent again if something in its parts or its window changed.
+- If a message would exceed the `maxMessageBytes` of the receiver, the sender shortens the window: first
+  the past, then the far future. `fromSec` and `toSec` show the result.
+- Parts that are still being computed are missing at first and follow in a new message. A subscription MAY start this computation.
+
+**When to send.**
+
+- **At once** if the present message is no longer true: seek, jump, pause, start, another song, changed speed. If the new
+  analysis is not ready yet, the sender first sends one with a shorter window or fewer parts. A wrong prediction MUST NOT stay valid.
+- At most 4 times per second during continuous movements (fader, filter, scratching). `timeline` and `live` show these faster.
+- **When time passes,** a message stays valid: the receiver calculates with 5.4, so the future gets shorter and the
+  past longer. The sender sends a new one if it knows more than the receiver has, but only after half of the future sent
+  last has passed, and not more often than every 500 ms. New songs in the queue or new parts are sent at once.
+
+**Events** in the analysis belong to a moment in time. The same event is repeated in every message whose
+window contains it. A receiver triggers it once: an event of the same type on the same endpoint whose clock
+time differs by less than 50 ms from one that was already triggered is the same event. A future event
+that is missing in a newer message is cancelled.
+
+Peers that cannot provide an analysis leave `analysis` out of `offers`.
 
 ---
 
 ## 10. Video and room light
 
 Video endpoints have `media` `video`. Version 1 does not transport the picture itself, only what
-others need to react to it. `plays`, `timeline`, `analysis` and the events work as for audio. A film
+others need to react to it. `plays`, `timeline` and `analysis` work as for audio. A film
 that has sound is one play that appears in a video endpoint **and** in an audio endpoint.
 
 ### 10.1 Room light
@@ -1170,12 +1278,11 @@ Topic `ambilight`, parameter `endpoint`: the colours along the edge of the pictu
   starting at the top left corner: top from left to right, right from top to bottom, bottom from right to left, left from bottom to top.
 - Rate 10–30 per second. `t` can be in the future.
 - Black bars SHOULD be detected and left out.
-- If the colours were analysed beforehand, they are part of the analysis (`ambilight`, ANALYSIS.md 4.11) and the topic is not needed.
+- If the colours are known in advance, they can be part of the analysis of the video endpoint (`ambilight`, ANALYSIS.md 4.11). The topic is then not needed.
 
 ### 10.3 Effects
 
-Effects in the picture (lightning, explosion, fire, …) are events with content time in the analysis,
-or with clock time in `events` of the timeline (9.5). Types and fields: [ANALYSIS.md, section 4.4](ANALYSIS.md#44-events).
+Effects in the picture (lightning, explosion, fire, …) are `events` in the analysis of the video endpoint (9.7). Types and fields: [ANALYSIS.md, section 4.4](ANALYSIS.md#44-events).
 
 A receiver that creates flashes MUST apply its own limits for photosensitive people. No message can switch these limits off.
 
@@ -1191,7 +1298,7 @@ A receiver that creates flashes MUST apply its own limits for photosensitive peo
 | `plays` | – | 9.1 |
 | `timeline` | `endpoint` | 9.2 |
 | `live` | `endpoint` | 9.6 (only `subscribe`) |
-| `analysis` | `play` or `content`, `parts`?, `fromSec`?, `toSec`? | 9.7 |
+| `analysis` | `endpoint`, `parts`?, `fromSec`?, `toSec`? | 9.7 |
 | `controls` | – | Basic. Current values (7.5) |
 | `routing` | – | Basic. 11.1 |
 | `queue` | – | 11.2 |
@@ -1346,7 +1453,7 @@ without problems it goes one step back.
 | --- | --- |
 | 1 | `live` and `ambilight` at most 15 per second |
 | 2 | Audio as `opus` if agreed on, otherwise `pcm_s16le` |
-| 3 | `live` and `ambilight` at most 5 per second, analysis only on request and only the parts `grid`, `sections`, `events` |
+| 3 | `live` and `ambilight` at most 5 per second, `analysis` only with the parts `grid`, `sections`, `events` and without the past |
 | 4 | Audio channels beyond the first two are removed, or mixed into them |
 | 5 | Audio paused |
 
@@ -1377,17 +1484,20 @@ A song from SongRequest that runs through AudioRouter is reported by both. The *
    4. The endpoint chosen by the user, otherwise the first one in `describe`; between peers the smaller `peer.id`.
 4. The receiver keeps its choice while the endpoint exists and falls back to the next one if it disappears.
 5. A peer MUST NOT forward a play if its own `peer.id` is already in `via`. This prevents loops.
-6. The analysis comes from whichever peer has it. A forwarding peer passes on requests for `analysis`
-   and `artwork` to the origin, or offers what it has cached.
+6. The analysis belongs to the endpoint. A receiver uses the one of the endpoint it has chosen and never
+   adds that of another endpoint. A forwarding peer makes the analysis of its own endpoint from those of the endpoints that
+   feed it, with converted times, its own delay and its own mix (ANALYSIS.md, 1.3).
+7. A forwarding peer passes on requests for `artwork` to the origin, or offers what it has cached.
 
 **Horizon when mixing:** the horizon of a mixed endpoint is the smallest horizon of all audible parts
 that have a prediction. Parts without prediction (`speech`, `sound`, `live` and `unknown` with horizon 0:
 microphones, voice chat, system and game sound, line inputs) are not counted as long as another audible
 part has a horizon above 0. Otherwise an open input would erase the prediction of the music. The parts
 that are not counted appear with an open segment (`end: null`). If there are only such parts, the horizon is 0.
+For the same reason these parts do not shorten the window of the analysis.
 
 **Sound without information:** if a router receives audio from an app that does not speak MOSAIC, it
-creates a play of the kind `live` or `unknown` itself and offers `live` features.
+creates a play of the kind `live` or `unknown` itself and offers `live` features. It MAY offer an analysis of the signal as well.
 
 **Sound on another way:** the sound of a MOSAIC peer can reach the router without a MOSAIC stream, for
 example from a browser player through a virtual sound device, or from a DJ console through a line input.
@@ -1395,7 +1505,7 @@ The user can assign an endpoint of that peer to this input. The router then trea
 stream of that endpoint: it subscribes to the timeline, keeps the play ids, sets `via` and creates no
 play of its own. Because the delay of such a path is not known exactly, it sets `accuracyMs`.
 
-**Video:** a router MAY offer a video endpoint of a connected peer again as its own. `timeline`, `roomLight`
+**Video:** a router MAY offer a video endpoint of a connected peer again as its own. `timeline`, `analysis`, `roomLight`
 and `ambilight` are passed on with converted times, `via` and the play id, as for sound. The endpoint keeps the `role`
 and the `audible` value of the original, as an exception to 6.1. This is needed
 when the video player can only reach an app on its own computer.
@@ -1410,7 +1520,7 @@ when the video player can only reach an app on its own computer.
 | `unsupported` | Unknown message type, topic, control or codec |
 | `not_allowed` | The right is missing |
 | `not_found` | Unknown endpoint, play, entry or stream |
-| `not_available` | Exists, but not now (nothing loaded, no analysis, ad is running) |
+| `not_available` | Exists, but not now (nothing loaded, ad is running) |
 | `out_of_range` | The value is outside the allowed range |
 | `conflict` | The list has changed (`ifRevision`) |
 | `busy` | Too many requests or streams |
@@ -1442,17 +1552,17 @@ same control, but MUST apply the last one.
 | **Source** | `plays`, `timeline` with the correct horizon, `mix` | 9.1–9.5 |
 | **Audio sender / Audio receiver** | Streams in the base format, status, reduction | 8, 13 |
 | **Router** | Audio sender and receiver, `routing`, rules for forwarding | 11.1, 14 |
-| **Analysis provider** | `analysis` | 9.7, ANALYSIS.md |
+| **Analysis provider** | `analysis` of its endpoints, one for each, combined if plays are mixed | 9.7, ANALYSIS.md |
 | **Video source** | Video endpoint, `roomLight`; `ambilight` optional | 10 |
 | **Light** | Uses `plays`, `timeline`, `analysis`, `live`; offers `lighting` | 9, 10, 11.5 |
 
 | App | Profiles | Own specification |
 | --- | --- | --- |
-| AudioRouter | Core, Host, Router, Source | `docs/MOSAIC.md` in [AudioRouter](https://github.com/CodeRebelsAlliance/AudioRouter) |
+| AudioRouter | Core, Host, Router, Source, Analysis provider | `docs/MOSAIC.md` in [AudioRouter](https://github.com/CodeRebelsAlliance/AudioRouter) |
 | SongRequest | Core, Host, Source, Audio sender, Analysis provider | `docs/MOSAIC.md` in [SongRequestDesktopV2Rewrite](https://github.com/CodeRebelsAlliance/SongRequestDesktopV2Rewrite) |
 | re-rekorbox | Core, Host, Source, Audio sender, Analysis provider | `docs/MOSAIC.md` in [re-rekorbox](https://github.com/Dominator2104/re-rekorbox) |
 | QLC++ | Core, Host, Light | `docs/MOSAIC.md` in [qlcplus](https://github.com/CSG-TechnikAG/qlcplus) |
-| CRAP+ | Core (client in the browser), Source, Video source | `docs/MOSAIC.md` in [crap_plus](https://github.com/CodeRebelsAlliance/crap_plus) |
+| CRAP+ | Core (client in the browser), Source, Video source, Analysis provider | `docs/MOSAIC.md` in [crap_plus](https://github.com/CodeRebelsAlliance/crap_plus) |
 
 ---
 
