@@ -14,7 +14,7 @@ is an open protocol developed by **CodeRebelsAlliance** for exchanging real-time
 | Document | Contents |
 | --- | --- |
 | [SPEC.md](SPEC.md) | The protocol: connection, rights, audio streams, prediction, controls, video and room light |
-| [ANALYSIS.md](ANALYSIS.md) | Data format for song and film analyses, content ids and the simple fingerprint `mfp1` |
-| [schema/mosaic.schema.json](schema/mosaic.schema.json) | JSON Schema of all messages, topics and analysis documents |
+| [ANALYSIS.md](ANALYSIS.md) | Data format for analyses: one per endpoint while playing, and one per song or film for files and databases. Content ids and the simple fingerprint `mfp1` |
+| [schema/mosaic.schema.json](schema/mosaic.schema.json) | JSON Schema of all messages, topics and content documents |
 
 How each app fills the protocol is described in its own repository in `docs/MOSAIC.md`. The list is in [SPEC.md, section 16](SPEC.md#16-conformance).
