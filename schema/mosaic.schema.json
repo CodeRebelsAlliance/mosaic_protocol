@@ -1,0 +1,3548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CodeRebelsAlliance/mosaic_protocol/schema/mosaic.schema.json",
+  "title": "MOSAIC protocol 1.0",
+  "description": "Text messages (root), analysis documents (#/$defs/analysis) and the answer of /mosaic/v1/info (#/$defs/info). SPEC.md and ANALYSIS.md define the meaning. Receivers validate leniently: unknown fields and enum values are ignored.",
+  "$ref": "#/$defs/message",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "time": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Microseconds on the sender's monotonic clock"
+    },
+    "endpointId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "position": {
+      "type": "string",
+      "pattern": "^(M|FL|FR|FC|LFE|SL|SR|FLC|FRC|RC|RL|RR|TC|TFL|TFC|TFR|TRL|TRC|TRR|RLC|RRC|FLW|FRW|LFE2|FLH|FCH|FRH|TFLC|TFRC|TSL|TSR|LLFE|RLFE|BC|BLC|BRC|UNK|AUX([0-9]|[1-5][0-9]|6[0-3]))$"
+    },
+    "right": {
+      "enum": [
+        "read",
+        "audio",
+        "control",
+        "critical"
+      ]
+    },
+    "codec": {
+      "enum": [
+        "pcm_f32le",
+        "pcm_s16le",
+        "pcm_s24le",
+        "opus"
+      ]
+    },
+    "peer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "app": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "purposes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "player",
+              "dj",
+              "router",
+              "lighting",
+              "video",
+              "requests",
+              "soundboard",
+              "analyzer",
+              "controller",
+              "display",
+              "recorder"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "fullPeer": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/peer"
+        },
+        {
+          "type": "object",
+          "required": [
+            "app",
+            "name",
+            "version",
+            "purposes"
+          ]
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxMessageBytes": {
+          "type": "integer",
+          "minimum": 1048576
+        }
+      },
+      "required": [
+        "maxMessageBytes"
+      ]
+    },
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*:.+$"
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "song",
+            "movie",
+            "episode",
+            "clip",
+            "ad",
+            "sound",
+            "speech",
+            "live",
+            "unknown"
+          ]
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contentId"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "album": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "series": {
+          "type": "string"
+        },
+        "season": {
+          "type": "integer"
+        },
+        "episode": {
+          "type": "integer"
+        },
+        "durationSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "service",
+              "url"
+            ]
+          }
+        }
+      }
+    },
+    "info": {
+      "type": "object",
+      "properties": {
+        "mosaic": {
+          "type": "string"
+        },
+        "peer": {
+          "$ref": "#/$defs/peer"
+        },
+        "passwordRequired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mosaic",
+        "peer",
+        "passwordRequired"
+      ]
+    },
+    "automation": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "points": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "curve": {
+              "enum": [
+                "linear",
+                "equal_power",
+                "step"
+              ]
+            }
+          },
+          "required": [
+            "points"
+          ]
+        }
+      ]
+    },
+    "mix": {
+      "type": "object",
+      "properties": {
+        "gain": {
+          "$ref": "#/$defs/automation"
+        },
+        "levelGain": {
+          "$ref": "#/$defs/automation"
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fromHz": {
+                "type": "number"
+              },
+              "toHz": {
+                "type": "number"
+              },
+              "gain": {
+                "$ref": "#/$defs/automation"
+              }
+            },
+            "required": [
+              "gain"
+            ]
+          }
+        },
+        "highpassHz": {
+          "$ref": "#/$defs/automation"
+        },
+        "lowpassHz": {
+          "$ref": "#/$defs/automation"
+        },
+        "stems": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/automation"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "echo",
+                  "delay",
+                  "reverb",
+                  "filter",
+                  "flanger",
+                  "phaser",
+                  "roll",
+                  "gate",
+                  "pitch",
+                  "brake",
+                  "spinback",
+                  "scratch",
+                  "noise",
+                  "crush",
+                  "other"
+                ]
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "beats": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "keyShift": {
+          "type": "number"
+        },
+        "keyLock": {
+          "type": "boolean"
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "positionSec": {
+          "type": "number"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "loopSec": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number"
+          }
+        },
+        "certainty": {
+          "enum": [
+            "planned",
+            "likely",
+            "suggested"
+          ]
+        },
+        "accuracyMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "end",
+        "positionSec",
+        "rate",
+        "certainty"
+      ]
+    },
+    "beatClock": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "beat": {
+          "type": "number"
+        },
+        "bpm": {
+          "type": "number"
+        },
+        "beatsPerBar": {
+          "type": "integer"
+        },
+        "beatInBar": {
+          "type": "number"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "t",
+        "beat",
+        "bpm",
+        "locked"
+      ]
+    },
+    "clockEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "$ref": "#/$defs/time"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "azimuth": {
+          "type": "number"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "t"
+      ]
+    },
+    "timeline": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "state": {
+          "enum": [
+            "playing",
+            "paused",
+            "stopped",
+            "buffering"
+          ]
+        },
+        "horizonMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "plays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "play": {
+                "$ref": "#/$defs/uuid"
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/segment"
+                }
+              },
+              "mix": {
+                "$ref": "#/$defs/mix"
+              }
+            },
+            "required": [
+              "play",
+              "segments"
+            ]
+          }
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/timelineChannel"
+          }
+        },
+        "outputGain": {
+          "$ref": "#/$defs/automation"
+        },
+        "beatClock": {
+          "$ref": "#/$defs/beatClock"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/clockEvent"
+          }
+        }
+      },
+      "required": [
+        "t",
+        "state",
+        "horizonMs",
+        "plays"
+      ]
+    },
+    "timelineChannel": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "gain": {
+          "$ref": "#/$defs/automation"
+        },
+        "plays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "play": {
+                "$ref": "#/$defs/uuid"
+              },
+              "mix": {
+                "$ref": "#/$defs/mix"
+              }
+            },
+            "required": [
+              "play"
+            ]
+          }
+        }
+      },
+      "required": [
+        "index",
+        "plays"
+      ]
+    },
+    "plays": {
+      "type": "object",
+      "properties": {
+        "plays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "play": {
+                "$ref": "#/$defs/uuid"
+              },
+              "content": {
+                "$ref": "#/$defs/content"
+              },
+              "analysis": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "revision",
+                  "parts"
+                ]
+              },
+              "private": {
+                "type": "boolean"
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "slot": {
+                "type": "string"
+              },
+              "via": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/uuid"
+                }
+              }
+            },
+            "required": [
+              "play",
+              "content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plays"
+      ]
+    },
+    "live": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "rms": {
+          "type": "number"
+        },
+        "peak": {
+          "type": "number"
+        },
+        "bands": {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "type": "number"
+            },
+            "low": {
+              "type": "number"
+            },
+            "mid": {
+              "type": "number"
+            },
+            "high": {
+              "type": "number"
+            }
+          }
+        },
+        "onsets": {
+          "type": "object",
+          "properties": {
+            "kick": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "snare": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "hat": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "perc": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "bpm": {
+          "type": "number"
+        },
+        "bpmConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "rms": {
+                "type": "number"
+              },
+              "peak": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "index"
+            ]
+          }
+        }
+      },
+      "required": [
+        "t"
+      ]
+    },
+    "nowPlaying": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "$ref": "#/$defs/endpointId"
+        },
+        "play": {
+          "$ref": "#/$defs/uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state": {
+          "enum": [
+            "playing",
+            "paused",
+            "stopped",
+            "buffering"
+          ]
+        },
+        "positionSec": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "t": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "endpoint",
+        "state",
+        "t"
+      ]
+    },
+    "routing": {
+      "type": "object",
+      "properties": {
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/endpointId"
+              },
+              "name": {
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "integer"
+                    },
+                    "position": {
+                      "$ref": "#/$defs/position"
+                    },
+                    "gain": {
+                      "type": "number"
+                    },
+                    "delayMs": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "index"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "direction",
+              "channels"
+            ]
+          }
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "gain": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "gain"
+            ]
+          }
+        },
+        "masterGain": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "endpoints",
+        "routes"
+      ]
+    },
+    "queue": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entry": {
+                "type": "string"
+              },
+              "play": {
+                "$ref": "#/$defs/uuid"
+              },
+              "content": {
+                "$ref": "#/$defs/content"
+              },
+              "certainty": {
+                "enum": [
+                  "planned",
+                  "likely",
+                  "suggested"
+                ]
+              },
+              "origin": {
+                "enum": [
+                  "user",
+                  "request",
+                  "playlist",
+                  "automatic"
+                ]
+              }
+            },
+            "required": [
+              "entry",
+              "content"
+            ]
+          }
+        },
+        "repeat": {
+          "enum": [
+            "off",
+            "one",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "entries"
+      ]
+    },
+    "songRequests": {
+      "type": "object",
+      "properties": {
+        "accepting": {
+          "type": "boolean"
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request": {
+                "type": "string"
+              },
+              "content": {
+                "$ref": "#/$defs/content"
+              },
+              "message": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "pending",
+                  "approved",
+                  "rejected",
+                  "queued",
+                  "played"
+                ]
+              },
+              "sentAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "request",
+              "content",
+              "state"
+            ]
+          }
+        }
+      },
+      "required": [
+        "requests"
+      ]
+    },
+    "soundboard": {
+      "type": "object",
+      "properties": {
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              },
+              "sounds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "row": {
+                      "type": "integer"
+                    },
+                    "column": {
+                      "type": "integer"
+                    },
+                    "color": {
+                      "$ref": "#/$defs/color"
+                    },
+                    "durationSec": {
+                      "type": "number"
+                    },
+                    "playing": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "sounds"
+            ]
+          }
+        }
+      },
+      "required": [
+        "pages"
+      ]
+    },
+    "controls": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "values"
+      ]
+    },
+    "roomLight": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "enum": [
+            "idle",
+            "menu",
+            "ad",
+            "intro",
+            "playing",
+            "paused",
+            "credits",
+            "ended"
+          ]
+        },
+        "suggestion": {
+          "enum": [
+            "off",
+            "dim",
+            "raise",
+            "normal"
+          ]
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "transitionMs": {
+          "type": "number"
+        },
+        "next": {
+          "type": "object",
+          "properties": {
+            "phase": {
+              "enum": [
+                "idle",
+                "menu",
+                "ad",
+                "intro",
+                "playing",
+                "paused",
+                "credits",
+                "ended"
+              ]
+            },
+            "suggestion": {
+              "enum": [
+                "off",
+                "dim",
+                "raise",
+                "normal"
+              ]
+            },
+            "level": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "transitionMs": {
+              "type": "number"
+            },
+            "t": {
+              "$ref": "#/$defs/time"
+            },
+            "certainty": {
+              "enum": [
+                "planned",
+                "likely",
+                "suggested"
+              ]
+            }
+          },
+          "required": [
+            "phase",
+            "t"
+          ]
+        }
+      },
+      "required": [
+        "phase"
+      ]
+    },
+    "ambilight": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/time"
+        },
+        "zones": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "integer"
+            },
+            "right": {
+              "type": "integer"
+            },
+            "bottom": {
+              "type": "integer"
+            },
+            "left": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        "colors": {
+          "type": "string"
+        },
+        "average": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "required": [
+        "t",
+        "zones",
+        "colors"
+      ]
+    },
+    "lighting": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "section": {
+          "type": "string"
+        },
+        "energy": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "look": {
+          "type": "string"
+        },
+        "palette": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "colors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/color"
+              }
+            }
+          }
+        },
+        "play": {
+          "$ref": "#/$defs/uuid"
+        },
+        "blackout": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "active"
+      ]
+    },
+    "room": {
+      "type": "object",
+      "properties": {
+        "listener": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "light",
+                  "speaker",
+                  "screen"
+                ]
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "endpoint": {
+                "$ref": "#/$defs/endpointId"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "x",
+              "y",
+              "z"
+            ]
+          }
+        }
+      },
+      "required": [
+        "listener",
+        "objects"
+      ]
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "bandwidth",
+              "cpu",
+              "transport",
+              "user"
+            ]
+          }
+        }
+      },
+      "required": [
+        "step"
+      ]
+    },
+    "artwork": {
+      "type": "object",
+      "properties": {
+        "mime": {
+          "enum": [
+            "image/jpeg",
+            "image/png"
+          ]
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mime",
+        "data"
+      ]
+    },
+    "library": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "$ref": "#/$defs/content"
+              },
+              "artwork": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/endpointId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "media": {
+          "enum": [
+            "audio",
+            "video"
+          ]
+        },
+        "direction": {
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "role": {
+          "enum": [
+            "master",
+            "music",
+            "deck",
+            "stem",
+            "soundboard",
+            "voice",
+            "microphone",
+            "cue",
+            "system",
+            "game",
+            "recording",
+            "main",
+            "other"
+          ]
+        },
+        "layout": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "position": {
+                "$ref": "#/$defs/position"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "index",
+              "position"
+            ]
+          }
+        },
+        "sampleRate": {
+          "type": "integer"
+        },
+        "codecs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/codec"
+          }
+        },
+        "audible": {
+          "type": "boolean"
+        },
+        "partOf": {
+          "$ref": "#/$defs/endpointId"
+        },
+        "offers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "audio",
+              "timeline",
+              "live",
+              "ambilight",
+              "roomLight"
+            ]
+          }
+        },
+        "private": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "media",
+        "direction",
+        "role",
+        "offers"
+      ]
+    },
+    "topic": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "get",
+              "subscribe"
+            ]
+          }
+        },
+        "basic": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object"
+        },
+        "private": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "access"
+      ]
+    },
+    "control": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "value",
+            "momentary",
+            "action"
+          ]
+        },
+        "value": {
+          "type": "object"
+        },
+        "params": {
+          "type": "object"
+        },
+        "unit": {
+          "enum": [
+            "dB",
+            "Hz",
+            "ms",
+            "sec",
+            "percent",
+            "bpm",
+            "semitones",
+            "gain"
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "right": {
+          "enum": [
+            "control",
+            "critical"
+          ]
+        },
+        "private": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "msg.hello": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "peer": {
+          "$ref": "#/$defs/fullPeer"
+        },
+        "nonce": {
+          "type": "string"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        }
+      },
+      "required": [
+        "type",
+        "protocol",
+        "peer",
+        "nonce",
+        "limits"
+      ]
+    },
+    "msg.challenge": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "challenge"
+        },
+        "peer": {
+          "$ref": "#/$defs/peer"
+        },
+        "nonce": {
+          "type": "string"
+        },
+        "salt": {
+          "type": "string"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 100000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "type",
+        "peer",
+        "nonce",
+        "salt",
+        "iterations"
+      ]
+    },
+    "msg.auth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "auth"
+        },
+        "proof": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "proof"
+      ]
+    },
+    "msg.welcome": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "welcome"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "peer": {
+          "$ref": "#/$defs/fullPeer"
+        },
+        "scope": {
+          "enum": [
+            "local",
+            "lan",
+            "internet"
+          ]
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "proof": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol",
+        "peer",
+        "scope",
+        "limits"
+      ]
+    },
+    "msg.ping": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ping"
+        },
+        "t0": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "type",
+        "t0"
+      ]
+    },
+    "msg.pong": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "pong"
+        },
+        "t0": {
+          "$ref": "#/$defs/time"
+        },
+        "t1": {
+          "$ref": "#/$defs/time"
+        },
+        "t2": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "type",
+        "t0",
+        "t1",
+        "t2"
+      ]
+    },
+    "msg.bye": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "bye"
+        },
+        "reason": {
+          "enum": [
+            "shutdown",
+            "disabled",
+            "user",
+            "duplicate",
+            "rights_changed"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "msg.grants": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "grants"
+        },
+        "rights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/right"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "rights"
+      ]
+    },
+    "msg.describe": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "describe"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/topic"
+          }
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "revision",
+        "endpoints",
+        "topics",
+        "controls"
+      ]
+    },
+    "msg.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "get"
+        },
+        "id": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "topic"
+      ]
+    },
+    "msg.subscribe": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "subscribe"
+        },
+        "id": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        },
+        "maxRateHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "topic"
+      ]
+    },
+    "msg.unsubscribe": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "unsubscribe"
+        },
+        "id": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "topic"
+      ]
+    },
+    "msg.set": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "set"
+        },
+        "id": {
+          "type": "string"
+        },
+        "control": {
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "type",
+        "control",
+        "value"
+      ]
+    },
+    "msg.hold": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "hold"
+        },
+        "id": {
+          "type": "string"
+        },
+        "control": {
+          "type": "string"
+        },
+        "value": {},
+        "leaseMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 5000
+        }
+      },
+      "required": [
+        "type",
+        "control",
+        "value",
+        "leaseMs"
+      ]
+    },
+    "msg.call": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "call"
+        },
+        "id": {
+          "type": "string"
+        },
+        "control": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "control"
+      ]
+    },
+    "msg.result": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "result"
+        },
+        "re": {
+          "type": "string"
+        },
+        "pending": {
+          "type": "boolean"
+        },
+        "data": {}
+      },
+      "required": [
+        "type",
+        "re"
+      ]
+    },
+    "msg.error": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "re": {
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "bad_request",
+            "unsupported",
+            "not_allowed",
+            "not_found",
+            "not_available",
+            "out_of_range",
+            "conflict",
+            "busy",
+            "too_large",
+            "auth_failed",
+            "version",
+            "duplicate_peer",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "code",
+        "message"
+      ]
+    },
+    "msg.data": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "data"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "topic",
+        "data"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "nowPlaying"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/nowPlaying"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "plays"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/plays"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "timeline"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/timeline"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "live"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/live"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "controls"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/controls"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "routing"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/routing"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "queue"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/queue"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "songRequests"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/songRequests"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "soundboard"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/soundboard"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "roomLight"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/roomLight"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "ambilight"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ambilight"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "lighting"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/lighting"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "room"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/room"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "quality"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/quality"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "topic": {
+                "const": "analysis"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/analysis"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "msg.stream.open": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "stream.open"
+        },
+        "id": {
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "receive",
+            "send"
+          ]
+        },
+        "endpoint": {
+          "$ref": "#/$defs/endpointId"
+        },
+        "source": {
+          "$ref": "#/$defs/endpointId"
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "codecs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/codec"
+          }
+        },
+        "sampleRate": {
+          "type": "integer"
+        },
+        "packetFrames": {
+          "type": "integer",
+          "minimum": 120,
+          "maximum": 4800
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "direction",
+        "endpoint",
+        "codecs",
+        "sampleRate",
+        "packetFrames",
+        "channels"
+      ]
+    },
+    "msg.stream.close": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "stream.close"
+        },
+        "id": {
+          "type": "string"
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "direction": {
+          "enum": [
+            "receive",
+            "send"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "stream",
+        "direction"
+      ]
+    },
+    "msg.stream.status": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "stream.status"
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "bufferMs": {
+          "type": "number"
+        },
+        "targetMs": {
+          "type": "number"
+        },
+        "lostPackets": {
+          "type": "integer"
+        },
+        "underruns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "stream"
+      ]
+    },
+    "message": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/msg.hello"
+        },
+        {
+          "$ref": "#/$defs/msg.challenge"
+        },
+        {
+          "$ref": "#/$defs/msg.auth"
+        },
+        {
+          "$ref": "#/$defs/msg.welcome"
+        },
+        {
+          "$ref": "#/$defs/msg.ping"
+        },
+        {
+          "$ref": "#/$defs/msg.pong"
+        },
+        {
+          "$ref": "#/$defs/msg.bye"
+        },
+        {
+          "$ref": "#/$defs/msg.grants"
+        },
+        {
+          "$ref": "#/$defs/msg.describe"
+        },
+        {
+          "$ref": "#/$defs/msg.get"
+        },
+        {
+          "$ref": "#/$defs/msg.subscribe"
+        },
+        {
+          "$ref": "#/$defs/msg.unsubscribe"
+        },
+        {
+          "$ref": "#/$defs/msg.set"
+        },
+        {
+          "$ref": "#/$defs/msg.hold"
+        },
+        {
+          "$ref": "#/$defs/msg.call"
+        },
+        {
+          "$ref": "#/$defs/msg.result"
+        },
+        {
+          "$ref": "#/$defs/msg.error"
+        },
+        {
+          "$ref": "#/$defs/msg.data"
+        },
+        {
+          "$ref": "#/$defs/msg.stream.open"
+        },
+        {
+          "$ref": "#/$defs/msg.stream.close"
+        },
+        {
+          "$ref": "#/$defs/msg.stream.status"
+        }
+      ]
+    },
+    "series": {
+      "type": "object",
+      "properties": {
+        "startSec": {
+          "type": "number"
+        },
+        "hopSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "required": [
+        "startSec",
+        "hopSec",
+        "values"
+      ]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "sec": {
+          "type": "number"
+        },
+        "endSec": {
+          "type": "number"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "azimuth": {
+          "type": "number"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sec"
+      ]
+    },
+    "part.grid": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "bpm": {
+          "type": "number"
+        },
+        "firstBeatSec": {
+          "type": "number"
+        },
+        "beatsPerBar": {
+          "type": "integer"
+        },
+        "firstBeatInBar": {
+          "type": "integer"
+        },
+        "tempoChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sec": {
+                "type": "number"
+              },
+              "bpm": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sec",
+              "bpm"
+            ]
+          }
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sec": {
+                "type": "number"
+              },
+              "inBar": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "sec"
+            ]
+          }
+        }
+      }
+    },
+    "part.key": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-G]#?m?$"
+        },
+        "camelot": {
+          "type": "string"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sec": {
+                "type": "number"
+              },
+              "key": {
+                "type": "string"
+              },
+              "camelot": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sec",
+              "key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "part.sections": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "startSec": {
+                "type": "number"
+              },
+              "endSec": {
+                "type": "number"
+              },
+              "type": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "energy": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "startSec",
+              "endSec",
+              "type"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "part.patterns": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "layers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "startSec": {
+                  "type": "number"
+                },
+                "endSec": {
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": "integer"
+                },
+                "similarity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "startSec",
+                "endSec",
+                "id"
+              ]
+            }
+          }
+        }
+      },
+      "required": [
+        "layers"
+      ]
+    },
+    "part.events": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "part.energy": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "measure": {
+          "enum": [
+            "rms",
+            "lufs"
+          ]
+        },
+        "level": {
+          "$ref": "#/$defs/series"
+        },
+        "bands": {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "$ref": "#/$defs/series"
+            },
+            "low": {
+              "$ref": "#/$defs/series"
+            },
+            "mid": {
+              "$ref": "#/$defs/series"
+            },
+            "high": {
+              "$ref": "#/$defs/series"
+            }
+          }
+        },
+        "bandLimitsHz": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "part.stems": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "activity": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/series"
+          }
+        }
+      },
+      "required": [
+        "activity"
+      ]
+    },
+    "part.onsets": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "kick": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "snare": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "hat": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "perc": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "any": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "part.loudness": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "integratedLufs": {
+          "type": "number"
+        },
+        "rangeLu": {
+          "type": "number"
+        },
+        "truePeakDb": {
+          "type": "number"
+        },
+        "samplePeakDb": {
+          "type": "number"
+        },
+        "integratedRmsDb": {
+          "type": "number"
+        }
+      }
+    },
+    "part.character": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "moods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "arousal": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "valence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "danceability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "aggressiveness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "halfTime": {
+          "type": "boolean"
+        },
+        "curves": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/series"
+          }
+        }
+      }
+    },
+    "part.lyrics": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "startSec": {
+                "type": "number"
+              },
+              "endSec": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string"
+              },
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "startSec": {
+                      "type": "number"
+                    },
+                    "endSec": {
+                      "type": "number"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "startSec",
+                    "text"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "startSec",
+              "text"
+            ]
+          }
+        }
+      },
+      "required": [
+        "lines"
+      ]
+    },
+    "part.spatial": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "layout": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "stem": {
+                "type": "string"
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sec": {
+                      "type": "number"
+                    },
+                    "azimuth": {
+                      "type": "number"
+                    },
+                    "elevation": {
+                      "type": "number"
+                    },
+                    "level": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "sec",
+                    "azimuth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "points"
+            ]
+          }
+        },
+        "direction": {
+          "type": "object",
+          "properties": {
+            "startSec": {
+              "type": "number"
+            },
+            "hopSec": {
+              "type": "number"
+            },
+            "azimuth": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "spread": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "required": [
+            "startSec",
+            "hopSec",
+            "azimuth"
+          ]
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/series"
+          }
+        }
+      }
+    },
+    "part.themes": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "startSec": {
+                "type": "number"
+              },
+              "endSec": {
+                "type": "number"
+              },
+              "theme": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "startSec",
+              "endSec",
+              "theme"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "part.ambilight": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "zones": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "integer"
+            },
+            "right": {
+              "type": "integer"
+            },
+            "bottom": {
+              "type": "integer"
+            },
+            "left": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "hopSec": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "zones",
+        "startSec",
+        "hopSec",
+        "frames",
+        "data"
+      ]
+    },
+    "part.cues": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sec": {
+                "type": "number"
+              },
+              "endSec": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "hot",
+                  "memory",
+                  "loop",
+                  "load",
+                  "chapter",
+                  "skip"
+                ]
+              },
+              "color": {
+                "$ref": "#/$defs/color"
+              }
+            },
+            "required": [
+              "sec",
+              "type"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "analysis": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "mosaic-analysis"
+        },
+        "formatVersion": {
+          "const": 1
+        },
+        "content": {
+          "$ref": "#/$defs/content"
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "producers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "app": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "parts": {
+          "type": "object",
+          "properties": {
+            "grid": {
+              "$ref": "#/$defs/part.grid"
+            },
+            "key": {
+              "$ref": "#/$defs/part.key"
+            },
+            "sections": {
+              "$ref": "#/$defs/part.sections"
+            },
+            "patterns": {
+              "$ref": "#/$defs/part.patterns"
+            },
+            "events": {
+              "$ref": "#/$defs/part.events"
+            },
+            "energy": {
+              "$ref": "#/$defs/part.energy"
+            },
+            "stems": {
+              "$ref": "#/$defs/part.stems"
+            },
+            "onsets": {
+              "$ref": "#/$defs/part.onsets"
+            },
+            "loudness": {
+              "$ref": "#/$defs/part.loudness"
+            },
+            "character": {
+              "$ref": "#/$defs/part.character"
+            },
+            "lyrics": {
+              "$ref": "#/$defs/part.lyrics"
+            },
+            "spatial": {
+              "$ref": "#/$defs/part.spatial"
+            },
+            "themes": {
+              "$ref": "#/$defs/part.themes"
+            },
+            "ambilight": {
+              "$ref": "#/$defs/part.ambilight"
+            },
+            "cues": {
+              "$ref": "#/$defs/part.cues"
+            }
+          }
+        }
+      },
+      "required": [
+        "format",
+        "formatVersion",
+        "content",
+        "parts"
+      ]
+    }
+  }
+}
